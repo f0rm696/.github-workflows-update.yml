@@ -1,45 +1,35 @@
-name: Обновить расписание
+name: Update Schedule
 
 on:
   schedule:
-    - cron: "0 * * * *"      # каждый час
-  workflow_dispatch:          # кнопка ручного запуска
-
-permissions:
-  contents: write
-
-concurrency:
-  group: update
-  cancel-in-progress: true
+    - cron: '0 * * * *' # Запуск каждый час
+  workflow_dispatch: # Возможность ручного запуска из вкладки Actions
 
 jobs:
   update:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repo
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          node-version: "20"
+          python-version: '3.11'
 
-      - name: Установить pdftotext
-        run: sudo apt-get update && sudo apt-get install -y poppler-utils
-
-      - name: Скачать и разобрать расписание
-        run: node parse.mjs
-
-      - name: Закоммитить изменения
+      - name: Install dependencies
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python -m pip install --upgrade pip
+          # requests[socks] добавлен на случай, если ты раскомментируешь прокси
+          pip install requests[socks] pypdf
+
+      - name: Run parser
+        run: python parse.py
+
+      - name: Commit and push if changed
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git add raspisanie.json
-          if git diff --cached --quiet; then
-            echo "Данные не изменились"
-            LAST=$(git log -1 --format=%ct)
-            NOW=$(date +%s)
-            if [ $((NOW-LAST)) -lt 518400 ]; then exit 0; fi
-            git commit --allow-empty -m "keep-alive"
-          else
-            git commit -m "Расписание обновлено $(date -u +%FT%TZ)"
-          fi
-          git push
+          git diff --quiet && git diff --staged --quiet || (git commit -m "chore: update schedule" && git push)
+
